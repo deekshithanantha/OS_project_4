@@ -12,29 +12,71 @@ uint32 mask_pfn       = ((1 << 20) - 1) << 12;
 uint32 mask_pte_idx   = ((1 << 10) - 1) << 12;
 uint32 mask_pde_idx   = ((1 << 10) - 1) << 22;
 
-//char* vmalloc(uint32 nbytes){
-//    // FIXME
-//    return "0";
-//}
-//
-//syscall vfree(char* ptr, uint32 nbytes){
-//    // FIXME
-//    return OK;
-//}
+char* vmalloc(uint32 nbytes){
+    pd_t* pd, pde;
+    pt_t* pt_fm, pte;
+    int pde_idx, pte_idx;
+    uint32 page_count = (nbytes + PAGE_SIZE - 1) / PAGE_SIZE;
+
+    // Do something to "switch" to kernel mode for accessing PT area.
+    
+    pd = (pd_t*)proctab[currpid].prpdbr;
+    for(pde_idx = 0; pde_idx < MAX_PT_SIZE; pde_idx++){
+        pde = pd + pde_idx;
+        if(pde->avail == 0 && pde->pres == 0){ // PDE frame doesn't exist and is not used 
+            /* Set PDE to valid */
+            pde->avail = 1;
+            /* Allocate PT frame in memory */
+            /* Set PFN in PDE to allocated frame */
+            pde->base = alloc_frame() >> 12;
+            pde->pres = 1;
+            /* Initialize a PT frame, setting the valid bit only */
+        } else if (pde->avail != 0 || pde->pres != 0){ 
+            // PDE can either be present but invalid or absent but valid.
+            /* NOTE: If absent but valid, we would need to pull it back in from storage. */
+            /* Probably don't have to cover that case. */
+        }
+        pt_fm = (pde->base << 12);
+        for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
+            pte = (pt_t*)(pt_fm + pte_idx);
+            if(pte->avail == 0){
+                pte->avail = 1;
+                pte->write = 1;
+                pte->pres = 0;
+                page_count--;
+                break;
+            }
+        }
+
+        if(page_count == 0){
+            break;
+        }
+    }
+
+    return "0";
+}
+
+syscall vfree(char* ptr, uint32 nbytes){
+    // FIXME
+    return OK;
+}
 
 /* ######### HELPERS ######### */
 
-//static void alloc_pde(){
-//    // FIXME
-//    // NOTE: We can get the address of a pte or page by concatenating the 
-//    //       20 PFN bits (found in the PDE) with the PT index (i.e., PT_PFN | PT_IDX).
-//}
-//
-//static void alloc_pte(){
-//    // FIXME
-//    // NOTE: We can get the address of a pte or page by concatenating the 
-//    //       20 PFN bits (found in the PDE) with the PT index (i.e., PT_PFN | PT_IDX).
-//}
+static pt_t alloc_frame(){
+    pt_t* pt_frame;
+    int i;
+
+    // FIXME: Need to get clarification on how to find free frame.
+    // Do we walk the entire PT Area to find a free frame?
+    //for(i = SYS_PDBR; i < ffs_start; i += MAX_PT_SIZE){
+    //    pt_frame = (pt_t*)i;
+    //    if(pt_frame->avail == 0){
+    //        return pt_frame;
+    //    }
+    //}
+    return NULL;
+}
 
 static void set_pde(
         pd_t* pde,
@@ -109,7 +151,7 @@ syscall sys_pt_init(){
     pd_t* pd = (pd_t*)SYS_PDBR; // Page Directory base
     pt_t* pt; // Page Table base
     uint32 tot_pde = XINU_PAGES / MAX_PT_SIZE; 
-    int i, j; // Loop iterators: i for iterating thorugh PDEs, j for iterating through PTEs
+    int i, pte_idx; // Loop iterators: i for iterating thorugh PDEs, pte_idx for iterating through PTEs
     int k = 0;
     memset(pd, 0, PAGE_SIZE);
 
@@ -117,8 +159,8 @@ syscall sys_pt_init(){
         pt = (pt_t*)(SYS_PDBR + PAGE_SIZE * (i + 1));
         memset(pt, 0, PAGE_SIZE);
         set_pde(pd + i, (uint32)pt >> 12, 1, 0, 0, 0, 0, 0, 0, 1, 1);
-        for(j = 0; j < MAX_PT_SIZE; j++){
-            set_pte(pt + j, k++, 1, 0, 0, 0, 0, 0, 0, 1, 1);
+        for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
+            set_pte(pt + pte_idx, k++, 1, 0, 0, 0, 0, 0, 0, 1, 1);
         }
     }
 
