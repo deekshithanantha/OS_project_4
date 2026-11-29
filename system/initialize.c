@@ -224,7 +224,6 @@ static	void	sysinit()
 	for (i = 0; i < NDEVS; i++) {
 		init(i);
 	}
-
 	/* These page tables use 32-bit paging with PAE off. */
 	if (read_cr4() & (1UL << 5)) {
 		panic("System page tables require CR4.PAE to be clear");
@@ -240,9 +239,9 @@ static	void	sysinit()
 	proctab[NULLPROC].prvheap_bitmap = NULL;
 
 	set_evec(PAGEFAULT_VECTOR, (uint32)pagefault_handler_disp);
-
 	/* Load the map before nulluser enables interrupts. */
 	write_cr3(system_pdbr);
+	//sys_pt_init();
 	enable_paging();
 	return;
 }
