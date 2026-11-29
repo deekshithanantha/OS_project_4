@@ -13,43 +13,55 @@ uint32 mask_pte_idx   = ((1 << 10) - 1) << 12;
 uint32 mask_pde_idx   = ((1 << 10) - 1) << 22;
 
 char* vmalloc(uint32 nbytes){
-    pd_t* pd, pde;
-    pt_t* pt_fm, pte;
+    pd_t *pd, *pde;
+    pt_t *pt_fm, *pte;
     int pde_idx, pte_idx;
     uint32 page_count = (nbytes + PAGE_SIZE - 1) / PAGE_SIZE;
 
-    // Do something to "switch" to kernel mode for accessing PT area.
-    
     pd = (pd_t*)proctab[currpid].prpdbr;
-    for(pde_idx = 0; pde_idx < MAX_PT_SIZE; pde_idx++){
+    for(pde_idx = 0; pde_idx < MAX_PT_SIZE; pde_idx++){ /* Search resuable PDE frames */
         pde = pd + pde_idx;
-        if(pde->avail == 0 && pde->pres == 0){ // PDE frame doesn't exist and is not used 
-            /* Set PDE to valid */
-            pde->avail = 1;
-            /* Allocate PT frame in memory */
-            /* Set PFN in PDE to allocated frame */
-            pde->base = alloc_frame() >> 12;
-            pde->pres = 1;
-            /* Initialize a PT frame, setting the valid bit only */
-        } else if (pde->avail != 0 || pde->pres != 0){ 
-            // PDE can either be present but invalid or absent but valid.
-            /* NOTE: If absent but valid, we would need to pull it back in from storage. */
-            /* Probably don't have to cover that case. */
-        }
-        pt_fm = (pde->base << 12);
-        for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
-            pte = (pt_t*)(pt_fm + pte_idx);
-            if(pte->avail == 0){
-                pte->avail = 1;
-                pte->write = 1;
-                pte->pres = 0;
-                page_count--;
-                break;
+        if(pde->pd_avail == 1 && pde->pd_pres == 1){
+            pt_fm = (pde->pd_base << 12);
+            for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
+                pte = (pt_t*)(pt_fm + pte_idx);
+                if(pte->pd_avail != 1){
+                    pte->pd_avail = 1;
+                    pte->pd_write = 1;
+                    pte->pd_pres = 0;
+                    page_count--;
+                    break;
+                }
             }
         }
-
         if(page_count == 0){
             break;
+        }
+    }
+
+    if(page_count > 0){ /* If not enough resuable PDEs available, make new ones */
+        for(pde_idx = 0; pde_idx < MAX_PT_SIZE; pde_idx++){
+            pde = pd + pde_idx;
+            if(pde->pd_avail != 1){ // PDE frame doesn't exist and is not used 
+                pde->pd_base = paging_alloc_pt_frame() >> 12;
+                pde->pd_avail = 1;
+                pde->pd_write = 1;
+                pde->pd_pres = 1;
+                pt_fm = (pde->pd_base << 12);
+                for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
+                    pte = (pt_t*)(pt_fm + pte_idx);
+                    if(pte->pd_avail != 1){
+                        pte->pd_avail = 1;
+                        pte->pd_write = 1;
+                        pte->pd_pres = 0;
+                        page_count--;
+                        break;
+                    }
+                }
+            }
+            if(page_count == 0){
+                break;
+            }
         }
     }
 
