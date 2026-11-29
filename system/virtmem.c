@@ -77,31 +77,52 @@ char* vmalloc(uint32 nbytes){
 }
 
 syscall vfree(char* ptr, uint32 nbytes){
-    pd_t *pd, *pde;
+    pd_t *pd;
     pt_t *pt_fm, *pte;
-    int pde_idx, pte_idx;
+    uint32 pde_idx, pte_idx, vpn;
+    uint32 curr_pde = 0xFFFFFFFF;
+    uint32 first = (uint32)ptr >> 12;
+    uint32 last = first + ((nbytes + 3) / 4);
 
-    pd = (pd_t*)proctab[currpid].prpdbr;
-    pde = pd + (((uint32)ptr & mask_pde_idx) >> 22);
-    pt_fm = (pde->pd_base << 12);
-    for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
-        pte = (pt_t*)(pt_fm + pte_idx);
-        if(pte->pd_avail != 1){
-            pte->pd_avail = 1;
-            pte->pd_write = 1;
-            pte->pd_pres = 0;
-            page_count--;
-            break;
+    for(vpn = first; vpn < last; vpn++){
+        uint32 pde_idx = vpn >> 10;
+        if(pde_idx != curr_pde){
+            curr_pde = pde_idx;
+            pt_fm = (pt_t*)(pd[pde_idx].pd_base << 12);
         }
-    }
-    }
-    if(pde->pd_avail == 1 && pde->pd_pres == 1){
+        pt_t* pte = &pt_fm[vpn & mask_pte_idx];
+        pte->avail = 0;
+        if(pte->pt_pres){
+            dealloc_ffs_block(pte->pt_base);
+        }
+        memset(pte, 0, sizeof(*pte));
     }
 
     return OK;
 }
 
 /* ######### HELPERS ######### */
+
+static syscall dealloc_ffs_block(uint32 pfn){
+    intmask mask = disable();
+    uint32 addr = pfn << 12;
+
+    if(addr < (uint32)ffs_owner || addr >= (uint32)ffs_owner + MAX_FFS_SIZE * PAGE_SIZE){
+        restore(mask);
+        return SYSERR;
+    }
+
+    uint32 idx = (addr - (uint32)ffs_owner) / PAGE_SIZE;
+
+    if(ffs_owner[idx] != currpid){
+        restore(mask);
+        return SYSERR;
+    }
+
+    ffs_owner[idx] = 0;
+    restore(mask);
+    return OK;
+}
 
 static void set_pde(
         pd_t* pde,
