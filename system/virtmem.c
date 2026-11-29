@@ -8,7 +8,6 @@ uint32 mask_base      = 0xFFFFFFFF << 12;
 
 // Page index masking (top-bottom -> right-left)
 uint32 mask_offset    = (1 << 12) - 1;
-uint32 mask_pfn       = ((1 << 20) - 1) << 12;
 uint32 mask_pte_idx   = ((1 << 10) - 1) << 12;
 uint32 mask_pde_idx   = ((1 << 10) - 1) << 22;
 
@@ -16,16 +15,21 @@ char* vmalloc(uint32 nbytes){
     pd_t *pd, *pde;
     pt_t *pt_fm, *pte;
     int pde_idx, pte_idx;
+    char* alloc_head;
     uint32 page_count = (nbytes + PAGE_SIZE - 1) / PAGE_SIZE;
 
+    /* Search resuable PDE frames */
     pd = (pd_t*)proctab[currpid].prpdbr;
-    for(pde_idx = 0; pde_idx < MAX_PT_SIZE; pde_idx++){ /* Search resuable PDE frames */
+    for(pde_idx = 0; pde_idx < MAX_PT_SIZE; pde_idx++){ 
         pde = pd + pde_idx;
         if(pde->pd_avail == 1 && pde->pd_pres == 1){
             pt_fm = (pde->pd_base << 12);
             for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
                 pte = (pt_t*)(pt_fm + pte_idx);
                 if(pte->pd_avail != 1){
+                    if(page_count == page_count){ 
+                        alloc_head = (pde & mask_pde_idx) + (pte & mask_pte_idx);
+                    }
                     pte->pd_avail = 1;
                     pte->pd_write = 1;
                     pte->pd_pres = 0;
@@ -39,7 +43,8 @@ char* vmalloc(uint32 nbytes){
         }
     }
 
-    if(page_count > 0){ /* If not enough resuable PDEs available, make new ones */
+    /* If not enough resuable PDEs available, make new ones */
+    if(page_count > 0){ 
         for(pde_idx = 0; pde_idx < MAX_PT_SIZE; pde_idx++){
             pde = pd + pde_idx;
             if(pde->pd_avail != 1){ // PDE frame doesn't exist and is not used 
@@ -51,6 +56,9 @@ char* vmalloc(uint32 nbytes){
                 for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
                     pte = (pt_t*)(pt_fm + pte_idx);
                     if(pte->pd_avail != 1){
+                        if(page_count == page_count){ 
+                            alloc_head = (pde & mask_pde_idx) + (pte & mask_pte_idx);
+                        }
                         pte->pd_avail = 1;
                         pte->pd_write = 1;
                         pte->pd_pres = 0;
@@ -65,30 +73,35 @@ char* vmalloc(uint32 nbytes){
         }
     }
 
-    return "0";
+    return alloc_head;
 }
 
 syscall vfree(char* ptr, uint32 nbytes){
-    // FIXME
+    pd_t *pd, *pde;
+    pt_t *pt_fm, *pte;
+    int pde_idx, pte_idx;
+
+    pd = (pd_t*)proctab[currpid].prpdbr;
+    pde = pd + (((uint32)ptr & mask_pde_idx) >> 22);
+    pt_fm = (pde->pd_base << 12);
+    for(pte_idx = 0; pte_idx < MAX_PT_SIZE; pte_idx++){
+        pte = (pt_t*)(pt_fm + pte_idx);
+        if(pte->pd_avail != 1){
+            pte->pd_avail = 1;
+            pte->pd_write = 1;
+            pte->pd_pres = 0;
+            page_count--;
+            break;
+        }
+    }
+    }
+    if(pde->pd_avail == 1 && pde->pd_pres == 1){
+    }
+
     return OK;
 }
 
 /* ######### HELPERS ######### */
-
-static pt_t alloc_frame(){
-    pt_t* pt_frame;
-    int i;
-
-    // FIXME: Need to get clarification on how to find free frame.
-    // Do we walk the entire PT Area to find a free frame?
-    //for(i = SYS_PDBR; i < ffs_start; i += MAX_PT_SIZE){
-    //    pt_frame = (pt_t*)i;
-    //    if(pt_frame->avail == 0){
-    //        return pt_frame;
-    //    }
-    //}
-    return NULL;
-}
 
 static void set_pde(
         pd_t* pde,
