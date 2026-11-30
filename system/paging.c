@@ -52,35 +52,6 @@ static status identity_map_page(pd_t *directory, uint32 address)
     return OK;
 }
 
-#ifdef PAGING_BOOT_DEBUG
-/* Summarize each populated table and check every present translation. */
-static void dump_system_directory(pd_t *directory)
-{
-    uint32 i, j, pages, identity_pages, expected_frame;
-    pt_t *table;
-
-    kprintf("System page directory at %08X\n", (uint32)directory);
-    for (i = 0; i < PT_ENTRIES; i++) {
-        if (!directory[i].pd_pres) {
-            continue;
-        }
-
-        table = (pt_t *)((uint32)directory[i].pd_base << PAGE_SHIFT);
-        pages = identity_pages = 0;
-        for (j = 0; j < PT_ENTRIES; j++) {
-            if (table[j].pt_pres) {
-                pages++;
-                expected_frame = i * PT_ENTRIES + j;
-                if (table[j].pt_base == expected_frame) {
-                    identity_pages++;
-                }
-            }
-        }
-        kprintf("  PDE %u VA %08X table %08X: %u present, %u identity\n",
-                i, i << PD_SHIFT, (uint32)table, pages, identity_pages);
-    }
-}
-#endif
 
 pd_t *paging_build_system(void)
 {
@@ -118,9 +89,6 @@ pd_t *paging_build_system(void)
         }
     }
 
-#ifdef PAGING_BOOT_DEBUG
-    dump_system_directory(directory);
-#endif
     return directory;
 }
 

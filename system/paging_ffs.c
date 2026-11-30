@@ -12,17 +12,21 @@ static uint32 alloc_ffs_frame(pid32 pid)
 {
     uint32 index;
 
-    if (free_frames == 0) {
+    if (free_frames == 0) 
+    {
         return 0;
     }
 
-    while (frame_owner[next_frame] != NULLPROC) {
+    while (frame_owner[next_frame] != NULLPROC) 
+    {
         next_frame = (next_frame + 1) % (MAX_FFS_SIZE);
     }
+
     index = next_frame;
     frame_owner[index] = pid;
     next_frame = (index + 1) % (MAX_FFS_SIZE);
     free_frames--;
+
     return FFS_FIRST_FRAME + index;
 }
 
@@ -37,15 +41,21 @@ status paging_map_heap_page(uint32 address)
     pt_t *pte;
     uint32 frame;
 
-    if (prptr->prvheap_bitmap == NULL || address < VHEAP_BASE) {
+    if (prptr->prvheap_bitmap == NULL || address < VHEAP_BASE) 
+    {
         return SYSERR;
     }
 
     previous_pdbr = paging_enter_system();
-    if (previous_pdbr != prptr->prpdbr) {
+
+
+    if (previous_pdbr != prptr->prpdbr) 
+    {
         paging_leave_system(previous_pdbr);
         return SYSERR;
     }
+
+
     directory = (pd_t *)prptr->prpdbr;
     pde = &directory[page / PT_ENTRIES];
 
@@ -174,7 +184,7 @@ uint32 allocated_virtual_pages(pid32 pid)
         return 0;
     }
 
-    /* ECE565 counts the shared Xinu pages plus private reservations. */
+    /* To count the shared Xinu pages plus private reservations. */
     bitmap = proctab[pid].prvheap_bitmap;
     if (bitmap != NULL) {
         for (index = 0; index < VHEAP_BITMAP_SIZE; index++) {
