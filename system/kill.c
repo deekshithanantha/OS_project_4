@@ -51,7 +51,8 @@ syscall	kill(
 		}
 		freemem((char *)prptr->prvheap_bitmap, VHEAP_BITMAP_SIZE);
 	}
-	prptr->prpdbr = 0;
+	/* Restore the system paging state before this slot is reused. */
+	prptr->prpdbr = system_pdbr;
 	prptr->prvheap_bitmap = NULL;
 	freestk(prptr->prstkbase, prptr->prstklen);
 

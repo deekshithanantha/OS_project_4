@@ -12,7 +12,7 @@
 #define PAGE_SHIFT      12U
 #define VIRTUAL_PAGE_COUNT (PT_ENTRIES * PT_ENTRIES)
 #define PAGEFAULT_VECTOR 14U
-/* Physical FFS frame numbers start immediately past the page-table pool. */
+/* Physical FFS frame numbers after the xinupages and PT allocation. */
 #define FFS_FIRST_FRAME ((XINU_PAGES) + (MAX_PT_SIZE))
 
 
@@ -101,11 +101,10 @@ extern uint32 system_pdbr;
 
 #define VHEAP_BITMAP_SIZE ((VHEAP_PAGE_COUNT + 7U) / 8U )
 
-/* Keep interrupts disabled while borrowing the system directory. */
+// Functions to start and delete pagging 
 uint32 paging_enter_system(void);
 void paging_leave_system(uint32 previous_pdbr);
 
-/* Keep the system directory active and interrupts disabled for pool edits. */
 uint32 paging_alloc_pt_frame(void);
 status paging_free_pt_frame(uint32 frame);
 
@@ -115,7 +114,6 @@ status paging_destroy_user_directory(uint32 pdbr);
 void pagefault_handler_disp(void);
 void pagefault_handler(void);
 
-/* Called with interrupts disabled after checking the page is reserved. */
 status paging_map_heap_page(uint32 address);
 
 /* Release FFS mappings for a heap-relative range, keeping the page tables. */

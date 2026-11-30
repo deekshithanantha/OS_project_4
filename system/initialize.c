@@ -235,8 +235,11 @@ static	void	sysinit()
 	}
 
 	system_pdbr = (uint32) directory;
-	proctab[NULLPROC].prpdbr = system_pdbr;
-	proctab[NULLPROC].prvheap_bitmap = NULL;
+	/* Process table slots start with the paging state used by create(). */
+	for (i = 0; i < NPROC; i++) {
+		proctab[i].prpdbr = system_pdbr;
+		proctab[i].prvheap_bitmap = NULL;
+	}
 
 	set_evec(PAGEFAULT_VECTOR, (uint32)pagefault_handler_disp);
 	/* Load the map before nulluser enables interrupts. */
